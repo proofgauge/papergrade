@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 from PIL import Image
@@ -119,18 +120,18 @@ def cmd_apply(ns: argparse.Namespace) -> int:
         fps = ns.fps or info["fps"]
         vw = None
         n = 0
-        for i, fr in enumerate(frames):
-            g = grade(fr, ns.stock, opts, frame=i)
-            if ns.jitter > 0:
-                g = jitter_frame(g, i, opts.seed, ns.jitter)
-            if vw is None:
-                vw = VideoWriter(out, g.width, g.height, fps)
-            vw.write(g)
-            n += 1
+        with closing(frames), ExitStack() as stack:
+            for i, fr in enumerate(frames):
+                g = grade(fr, ns.stock, opts, frame=i)
+                if ns.jitter > 0:
+                    g = jitter_frame(g, i, opts.seed, ns.jitter)
+                if vw is None:
+                    vw = stack.enter_context(VideoWriter(out, g.width, g.height, fps))
+                vw.write(g)
+                n += 1
         if vw is None:
             print("error: no frames decoded from input", file=sys.stderr)
             return 2
-        vw.close()
         print(f"wrote {out} ({n} frames, {ns.stock})")
         return 0
 

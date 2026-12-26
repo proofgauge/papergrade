@@ -143,3 +143,7 @@ For graded still images, choose a regular file in a writable directory with enou
 This applies to single stills in save_image. Long-running video conversions and batches are separate operations.
 
 Covered entry points include `save_image`. Run `python -m pytest -q tests/test_output_commit.py` to exercise interrupted and successful writes.
+
+## Safe video output
+
+Use `with VideoWriter(path, width, height, fps) as writer:` and call `writer.write(frame)` inside the block. Only a successful block with at least one frame replaces the destination. An error or interrupt stops FFmpeg and discards partial output. Explicit `close()` is also supported. Dimensions are cropped to the even output size. Smaller frames are rejected. The video reader processes the stored raster without applying rotation metadata. It raises an error on broken input.
