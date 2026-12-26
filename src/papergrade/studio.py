@@ -162,6 +162,7 @@ INDEX_HTML = r"""<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>papergrade studio</title>
 <style>
+:root { color-scheme: dark; }
 :root{--bg:#14110e;--panel2:#241f1a;--line:#342c24;--ivory:#ece4d2;--muted:#a89a82;--gold:#c4a060}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(1200px 600px at 60% -10%,#2a231c 0%,var(--bg) 60%);color:var(--ivory);
