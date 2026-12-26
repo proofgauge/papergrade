@@ -135,3 +135,11 @@ proof_sheet(src).save("proof-sheet.png")
 ## License
 
 MIT © proofgauge
+
+## Replacing an existing export
+
+For graded still images, choose a regular file in a writable directory with enough room for a new copy. The exporter prepares the replacement beside the destination. It only replaces the previous file after a successful write and a nonempty result. Symlinks and directory destinations are rejected for these file outputs. A nonempty file can still contain invalid media.
+
+This applies to single stills in save_image. Long-running video conversions and batches are separate operations.
+
+Covered entry points include `save_image`. Run `python -m pytest -q tests/test_output_commit.py` to exercise interrupted and successful writes.

@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from papergrade._output import staged_output
+
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".gif"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 
@@ -33,12 +35,12 @@ def load_image(path: str | Path) -> Image.Image:
 
 
 def save_image(img: Image.Image, path: str | Path, quality: int = 94) -> None:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    if p.suffix.lower() in (".jpg", ".jpeg"):
-        img.convert("RGB").save(p, quality=quality, subsampling=0)
-    else:
-        img.save(p)
+    final = Path(path)
+    with staged_output(final) as p:
+        if p.suffix.lower() in (".jpg", ".jpeg"):
+            img.convert("RGB").save(p, quality=quality, subsampling=0)
+        else:
+            img.save(p)
 
 
 def probe_video(path: str | Path) -> dict:
