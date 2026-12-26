@@ -188,7 +188,7 @@ select,input[type=text],input[type=number]{width:100%;background:var(--panel2);c
  border-radius:5px;padding:7px 9px;font:inherit}
 input[type=color]{width:100%;height:32px;background:var(--panel2);border:1px solid var(--line);border-radius:5px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.field{margin:7px 0}.field span{display:block;color:var(--muted);font-size:11.5px;margin-bottom:4px}
+.field{margin:7px 0}.field label{display:block;color:var(--muted);font-size:11.5px;margin-bottom:4px}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 button,.file{background:var(--panel2);color:var(--ivory);border:1px solid var(--line);border-radius:5px;padding:8px 12px;
  cursor:pointer;font:inherit}
@@ -200,6 +200,20 @@ button.primary{background:linear-gradient(#d4b070,#b8904e);color:#1a140c;border-
 .bar{display:flex;gap:14px;align-items:center;color:var(--muted);font-size:12px}
 .bar b{color:var(--ivory)}
 #status.err{color:#e08a7a}
+
+@media (max-width: 900px) {
+  header, .bar { flex-wrap: wrap; gap: 8px; }
+  header, aside, section.stage { padding: 14px; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  aside { overflow: visible; }
+  .stocks > *, .two > *, label.row > * { min-width: 0; }
+  .preview img { height: auto; }
+  .bar, .desc { overflow-wrap: anywhere; }
+}
+@media (max-width: 420px) {
+  label.row { grid-template-columns: 98px minmax(0, 1fr) 38px; }
+  .two { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -219,21 +233,21 @@ button.primary{background:linear-gradient(#d4b070,#b8904e);color:#1a140c;border-
 
  <h2>Artifacts</h2>
  <div id="sliders"></div>
- <div class="field"><span>Fold creases</span>
+ <div class="field"><label for="crease">Fold creases</label>
   <select id="crease"><option value="">stock default</option><option value="none">none</option>
    <option value="bi-fold">bi-fold</option><option value="tri-fold">tri-fold</option><option value="crumpled">crumpled</option></select></div>
 
  <h2>Rubber stamp</h2>
- <div class="field"><input type="text" id="stamp" placeholder="blank = no stamp"></div>
+ <div class="field"><input type="text" id="stamp" aria-label="Rubber stamp text" placeholder="blank = no stamp"></div>
  <div class="btns" style="margin-bottom:8px">
   <button data-stamp="DECLASSIFIED">DECLASSIFIED</button><button data-stamp="ARCHIVE">ARCHIVE</button>
   <button data-stamp="">No stamp</button></div>
  <div class="two">
-  <div class="field"><span>Ink colour</span><input type="color" id="stamp_color" value="#5a4a8a"></div>
-  <div class="field"><span>Angle &deg;</span><input type="number" id="stamp_angle" value="-14" step="1"></div>
+  <div class="field"><label for="stamp_color">Ink colour</label><input type="color" id="stamp_color" value="#5a4a8a"></div>
+  <div class="field"><label for="stamp_angle">Angle &deg;</label><input type="number" id="stamp_angle" value="-14" step="1"></div>
  </div>
  <div id="stampSliders"></div>
- <div class="field"><span>Seed</span><input type="number" id="seed" value="1926"></div>
+ <div class="field"><label for="seed">Seed</label><input type="number" id="seed" value="1926"></div>
 </aside>
 <section class="stage">
  <div class="bar"><span>Preview: <b id="cur">&mdash;</b></span><span id="status"></span>

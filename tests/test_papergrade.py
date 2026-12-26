@@ -259,7 +259,8 @@ def test_cli_stocks(capsys):
 def test_cli_apply_demo_png(tmp_path):
     out = tmp_path / "o.png"
     assert main(["apply", "-s", "broadsheet-1920", "-o", str(out), "--width", "300"]) == 0
-    assert Image.open(out).size == (300, 400)
+    with Image.open(out) as image:
+        assert image.size == (300, 400)
 
 
 def test_cli_apply_input_image_with_options(tmp_path, doc):
@@ -276,7 +277,8 @@ def test_cli_apply_transparent_png(tmp_path, doc):
     doc.save(src)
     out = tmp_path / "o.png"
     assert main(["apply", str(src), "-s", "parchment-vellum", "--transparent", "-o", str(out)]) == 0
-    assert Image.open(out).mode == "RGBA"
+    with Image.open(out) as image:
+        assert image.mode == "RGBA"
 
 
 def test_cli_unknown_stock_exits(tmp_path):
@@ -287,7 +289,8 @@ def test_cli_unknown_stock_exits(tmp_path):
 def test_cli_sheet(tmp_path):
     out = tmp_path / "sheet.png"
     assert main(["sheet", "-o", str(out), "--panel-width", "120"]) == 0
-    assert Image.open(out).width > 360
+    with Image.open(out) as image:
+        assert image.width > 360
 
 
 needs_ffmpeg = pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
@@ -299,8 +302,8 @@ def test_cli_still_to_gif(tmp_path, doc):
     doc.save(src)
     out = tmp_path / "o.gif"
     assert main(["apply", str(src), "-s", "microfiche-scan", "-o", str(out), "--max-frames", "6"]) == 0
-    im = Image.open(out)
-    assert getattr(im, "n_frames", 1) == 6
+    with Image.open(out) as im:
+        assert getattr(im, "n_frames", 1) == 6
 
 
 @needs_ffmpeg
@@ -320,8 +323,8 @@ def test_cli_video_input(tmp_path):
 @needs_ffmpeg
 def test_demo_gif(tmp_path, doc):
     out = demo_gif(tmp_path / "demo.gif", doc, width=120, hold=2, wipe=2)
-    im = Image.open(out)
-    assert im.n_frames == 6 * 4
+    with Image.open(out) as im:
+        assert im.n_frames == 6 * 4
 
 
 # ---------------------------------------------------------------- studio
@@ -369,16 +372,19 @@ def test_studio_http_endpoints(server):
     assert len(stocks) == 6
     req = urllib.request.Request(server + "/api/render", data=json.dumps({"stock": "parchment-vellum"}).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    resp = urllib.request.urlopen(req)
-    assert resp.headers["Content-Type"] == "image/png"
-    assert Image.open(io.BytesIO(resp.read())).format == "PNG"
+    with urllib.request.urlopen(req) as resp:
+        assert resp.headers["Content-Type"] == "image/png"
+        with Image.open(io.BytesIO(resp.read())) as image:
+            assert image.format == "PNG"
 
 
 def test_studio_http_errors(server):
     req = urllib.request.Request(server + "/api/render", data=b'{"stock": "nope"}', method="POST")
     with pytest.raises(urllib.error.HTTPError) as ei:
         urllib.request.urlopen(req)
-    assert ei.value.code == 400
+    with ei.value as response:
+        assert response.code == 400
     with pytest.raises(urllib.error.HTTPError) as e2:
         urllib.request.urlopen(server + "/missing")
-    assert e2.value.code == 404
+    with e2.value as response:
+        assert response.code == 404
