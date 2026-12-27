@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import BinaryIO
@@ -19,8 +19,8 @@ def _detail(log: BinaryIO) -> str:
 
 
 @contextmanager
-def _encode(command: list[str], path: Path) -> Iterator[subprocess.Popen[bytes]]:
-    with staged_output(path) as target, tempfile.TemporaryFile() as log:
+def _encode(command: list[str], path: Path, sources: Collection[Path]) -> Iterator[subprocess.Popen[bytes]]:
+    with staged_output(path, sources=sources) as target, tempfile.TemporaryFile() as log:
         proc = subprocess.Popen(
             [*command, str(target)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log
         )
@@ -44,10 +44,10 @@ def _encode(command: list[str], path: Path) -> Iterator[subprocess.Popen[bytes]]
 class RGBStream:
     """Support explicit close() and abort on any error in a with block."""
 
-    def _start(self, command: list[str], path: Path) -> None:
+    def _start(self, command: list[str], path: Path, sources: Collection[Path]) -> None:
         self.count = 0
         self._closed = False
-        self._session = _encode(command, path)
+        self._session = _encode(command, path, sources)
         self.proc = self._session.__enter__()
 
     def _send(self, data: bytes) -> None:

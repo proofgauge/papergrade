@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from papergrade import artifacts as A
+from papergrade._output import with_sources
 from papergrade.noise import F32, blur, fbm, hex_rgb, luminance, rng_for, shift, smoothstep, to_u8
 
 
@@ -444,7 +445,7 @@ def grade(img: Image.Image, stock: str | Stock = "broadsheet-1920", options: Gra
     if alpha is not None and o.transparent_outside:
         res = res.convert("RGBA")
         res.putalpha(Image.fromarray(to_u8(alpha), "L"))
-    return res
+    return with_sources(res, img)
 
 
 def jitter_frame(img: Image.Image, frame: int, seed: int = 1926, amount: float = 1.0) -> Image.Image:
@@ -461,7 +462,7 @@ def jitter_frame(img: Image.Image, frame: int, seed: int = 1926, amount: float =
     # per-frame grain shimmer
     g = rng_for(seed + 2000, frame).standard_normal(arr.shape[:2]).astype(F32) * 0.012 * amount
     arr = arr + g[..., None]
-    return Image.fromarray(to_u8(np.clip(arr, 0, 1)), "RGB")
+    return with_sources(Image.fromarray(to_u8(np.clip(arr, 0, 1)), "RGB"), img)
 
 
 _ = (ImageDraw, ImageFilter)

@@ -80,8 +80,8 @@ papergrade apply [INPUT] -o OUTPUT [-s STOCK] [options]
   --seed N                 deterministic texture seed (default 1926)
   --transparent            keep area outside deckle edges transparent (PNG)
   --jitter F               video gate-weave jitter amount (0 disables)
-  --max-frames N           limit frames
-  --fps F                  output frame rate override
+  --max-frames N           limit frames (positive integer)
+  --fps F                  output frame rate override (positive, finite)
 
 papergrade sheet [INPUT] [-o proof-sheet.png] [--panel-width 560] [--seed 1926]
 papergrade studio [--host 127.0.0.1] [--port 8765] [--no-browser]
@@ -93,23 +93,23 @@ All artifact amounts default to the chosen stock's own recipe; any flag override
 ## Python API
 
 ```python
-from PIL import Image
 from papergrade import grade, GradeOptions, list_stocks
 from papergrade.demo import generate_demo_document, generate_demo_memo
+from papergrade.media import load_image, save_image
 from papergrade.sheets import proof_sheet
 
-src = Image.open("map.png")
+src = load_image("map.png")
 
 # One stock, with overrides
 out = grade(src, "parchment-vellum", GradeOptions(foxing=1.2, crease="bi-fold", stamp="ARCHIVE"))
-out.save("map-vellum.png")
+save_image(out, "map-vellum.png")
 
 # Every stock
 for slug in list_stocks():
-    grade(generate_demo_document(), slug).save(f"{slug}.png")
+    save_image(grade(generate_demo_document(), slug), f"{slug}.png")
 
 # Proof sheet
-proof_sheet(src).save("proof-sheet.png")
+save_image(proof_sheet(src), "proof-sheet.png")
 ```
 
 `grade()` is deterministic for a given `seed`, so batches and video frames share the same paper texture.
@@ -136,13 +136,63 @@ proof_sheet(src).save("proof-sheet.png")
 
 MIT © proofgauge
 
-## Replacing an existing export
+## Protecting inputs and replacing exports
 
-For graded still images, choose a regular file in a writable directory with enough room for a new copy. The exporter prepares the replacement beside the destination. It only replaces the previous file after a successful write and a nonempty result. Symlinks and directory destinations are rejected for these file outputs. A nonempty file can still contain invalid media.
+Choose a separate output for `apply` and `sheet`. The CLI rejects the input
+file itself, a hard link to it and other paths to the same file. This includes
+the default `proof-sheet.png`. An existing, unrelated regular file can still be
+updated. Symlink and directory destinations are rejected.
 
-This applies to single stills in save_image. Long-running video conversions and batches are separate operations.
+For clips and GIFs, use an H.264 container (`.mp4`, `.mov`, `.m4v`, `.mkv`,
+`.avi`) or `.gif`. WebM input is supported. A clip with a PNG or JPEG
+destination returns exit code 2 before decoding, even with `--max-frames 1`.
+The frame limit controls the length of a video export.
 
-Covered entry points include `save_image`. Run `python -m pytest -q tests/test_output_commit.py` to exercise interrupted and successful writes.
+Try the check in a temporary directory. The first command creates a clip
+from the demo page. The second conversion should stop without creating
+`frame.png`.
+
+```sh
+work=$(mktemp -d)
+papergrade apply --width 300 --max-frames 1 -o "$work/clip.mp4"
+papergrade apply "$work/clip.mp4" --max-frames 1 -o "$work/frame.png"
+```
+
+To save one frame as a still, decode it explicitly in Python.
+
+```python
+from contextlib import closing
+
+from papergrade import grade
+from papergrade.media import read_frames, save_image
+
+_, frames = read_frames("clip.mp4", max_frames=1)
+with closing(frames):
+    first = next(frames, None)
+    if first is None:
+        raise ValueError("No video frames")
+    save_image(grade(first), "first.png")
+```
+
+`save_image` and `VideoWriter` protect known inputs from Pillow images with
+filenames, `load_image` and `read_frames`. The source paths stay in memory
+through `grade`, `jitter_frame` and `proof_sheet`. For unnamed streams or after
+external edits such as cropping, pass paths explicitly with
+`inputs=("original.png", "overlay.png")`. Pillow's own `Image.save` bypasses
+these checks.
+
+Allow enough disk space for a temporary copy beside the destination. Each
+file is replaced after a successful, nonempty write. There is no lock on
+other processes, so avoid moving or editing inputs and outputs during a run.
+This checks write completion only. Reopen important deliveries to confirm
+their content.
+
+Run these checks from the repository root with the development dependencies,
+FFmpeg and ffprobe installed.
+
+```sh
+python -m pytest -q tests/test_input_protection.py tests/test_output_commit.py tests/test_video_writer.py
+```
 
 ## Safe video output
 

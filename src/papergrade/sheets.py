@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from papergrade._output import check_output, source_paths, with_sources
 from papergrade.artifacts import load_font
 from papergrade.demo import generate_demo_document
 from papergrade.engine import STOCKS, GradeOptions, grade, list_stocks
@@ -110,13 +111,15 @@ def proof_sheet(src: Image.Image | None = None, panel_w: int = 560, options: Gra
     foot = "papergrade  ·  procedural archival compositor  ·  CPU only"
     _tracked(d, (W / 2, H - 46 * k), foot.upper(), load_font(SANS, int(15 * k)), (120, 108, 90), tracking=3 * k,
              anchor_center=True)
-    return canvas
+    return with_sources(canvas, src)
 
 
 def demo_gif(path: str | Path, src: Image.Image | None = None, width: int = 520, fps: int = 24,
              hold: int = 22, wipe: int = 16) -> Path:
     """Animated diagonal wipe cycling through the six stocks."""
     src = src or generate_demo_document(900, 1200)
+    sources = source_paths(src)
+    check_output(Path(path), sources)
     frames = [_panel(render_stock(src, s), width) for s in list_stocks()]
     ph = frames[0].height
     names = [STOCKS[s].name for s in list_stocks()]
@@ -159,7 +162,7 @@ def demo_gif(path: str | Path, src: Image.Image | None = None, width: int = 520,
             lab, idx = (names[i], i) if p < 0.5 else (names[j], j)
             out.append(compose(Image.fromarray(mix.astype(np.uint8), "RGB"), lab, idx))
     path = Path(path)
-    with VideoWriter(path, W, H, fps) as vw:
+    with VideoWriter(path, W, H, fps, inputs=sources) as vw:
         for f in out:
             vw.write(f)
     return path

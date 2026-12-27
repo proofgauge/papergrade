@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from contextlib import ExitStack, closing
 from pathlib import Path
@@ -10,9 +11,18 @@ from pathlib import Path
 from PIL import Image
 
 from papergrade import __version__
+from papergrade._output import check_output
 from papergrade.demo import generate_demo_document, generate_demo_memo
 from papergrade.engine import STOCKS, GradeOptions, get_stock, grade, jitter_frame, list_stocks
-from papergrade.media import VideoWriter, is_video, load_image, read_frames, save_image
+from papergrade.media import (
+    VIDEO_OUTPUTS,
+    VideoWriter,
+    check_video_output,
+    is_video,
+    load_image,
+    read_frames,
+    save_image,
+)
 
 
 def _parse_redactions(text: str | None):
@@ -47,7 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     a = sub.add_parser("apply", help="age an image or video clip onto an archival stock")
     a.add_argument("input", nargs="?", help="input image/video; omit to use the built-in demo document")
-    a.add_argument("-o", "--output", required=True, help="output path (.png .jpg .mp4 .gif)")
+    a.add_argument(
+        "-o", "--output", required=True,
+        help="separate output path for a still (e.g. .png or .jpg) or clip. "
+             f"Video and GIF inputs require one of {', '.join(sorted(VIDEO_OUTPUTS))}",
+    )
     a.add_argument("-s", "--stock", default="broadsheet-1920", choices=list_stocks())
     a.add_argument("--demo", choices=("gazette", "memo"), help="use a built-in demo document")
     a.add_argument("--width", type=int, default=900, help="demo document width (default 900)")
@@ -65,8 +79,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--seed", type=int, default=1926)
     a.add_argument("--transparent", action="store_true", help="transparent outside deckle edges (PNG)")
     a.add_argument("--jitter", type=float, default=1.0, help="video gate-weave jitter amount (0 disables)")
-    a.add_argument("--max-frames", type=int, default=None)
-    a.add_argument("--fps", type=float, default=None, help="output fps for still-to-video or override")
+    a.add_argument("--max-frames", type=int, default=None, help="positive video frame limit")
+    a.add_argument("--fps", type=float, default=None, help="positive, finite output frame rate")
 
     s = sub.add_parser("sheet", help="render the 3x2 six-stock proof sheet")
     s.add_argument("input", nargs="?", help="source image; omit for the built-in demo document")
@@ -115,7 +129,13 @@ def cmd_apply(ns: argparse.Namespace) -> int:
     opts = options_from_args(ns)
     get_stock(ns.stock)
     out = Path(ns.output)
+    check_output(out, (Path(ns.input),) if ns.input else ())
+    if ns.max_frames is not None and ns.max_frames <= 0:
+        raise ValueError("--max-frames must be positive")
+    if ns.fps is not None and (not math.isfinite(ns.fps) or ns.fps <= 0):
+        raise ValueError("--fps must be positive and finite")
     if ns.input and is_video(ns.input):
+        check_video_output(out)
         info, frames = read_frames(ns.input, ns.max_frames)
         fps = ns.fps or info["fps"]
         vw = None
@@ -137,7 +157,7 @@ def cmd_apply(ns: argparse.Namespace) -> int:
 
     src = load_image(ns.input) if ns.input else _demo(ns.demo, ns.stock, ns.width)
     g = grade(src, ns.stock, opts)
-    if out.suffix.lower() in (".mp4", ".gif"):
+    if out.suffix.lower() in VIDEO_OUTPUTS:
         fps = ns.fps or 24.0
         n = ns.max_frames or int(fps * 3)
         with VideoWriter(out, g.width, g.height, fps) as vw:
@@ -153,6 +173,7 @@ def cmd_apply(ns: argparse.Namespace) -> int:
 def cmd_sheet(ns: argparse.Namespace) -> int:
     from papergrade.sheets import proof_sheet
 
+    check_output(Path(ns.output), (Path(ns.input),) if ns.input else ())
     src = load_image(ns.input) if ns.input else None
     sheet = proof_sheet(src, panel_w=ns.panel_width, options=GradeOptions(seed=ns.seed))
     save_image(sheet, ns.output)
@@ -181,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
 
             serve(ns.host, ns.port, open_browser=not ns.no_browser)
             return 0
-    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     return 1
