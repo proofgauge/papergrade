@@ -80,8 +80,8 @@ papergrade apply [INPUT] -o OUTPUT [-s STOCK] [options]
   --seed N                 deterministic texture seed (default 1926)
   --transparent            keep area outside deckle edges transparent (PNG)
   --jitter F               video gate-weave jitter amount (0 disables)
-  --max-frames N           limit frames
-  --fps F                  output frame rate override
+  --max-frames N           limit frames (positive integer)
+  --fps F                  output frame rate override (positive, finite)
 
 papergrade sheet [INPUT] [-o proof-sheet.png] [--panel-width 560] [--seed 1926]
 papergrade studio [--host 127.0.0.1] [--port 8765] [--no-browser]
@@ -93,23 +93,23 @@ All artifact amounts default to the chosen stock's own recipe; any flag override
 ## Python API
 
 ```python
-from PIL import Image
 from papergrade import grade, GradeOptions, list_stocks
 from papergrade.demo import generate_demo_document, generate_demo_memo
+from papergrade.media import load_image, save_image
 from papergrade.sheets import proof_sheet
 
-src = Image.open("map.png")
+src = load_image("map.png")
 
 # One stock, with overrides
 out = grade(src, "parchment-vellum", GradeOptions(foxing=1.2, crease="bi-fold", stamp="ARCHIVE"))
-out.save("map-vellum.png")
+save_image(out, "map-vellum.png")
 
 # Every stock
 for slug in list_stocks():
-    grade(generate_demo_document(), slug).save(f"{slug}.png")
+    save_image(grade(generate_demo_document(), slug), f"{slug}.png")
 
 # Proof sheet
-proof_sheet(src).save("proof-sheet.png")
+save_image(proof_sheet(src), "proof-sheet.png")
 ```
 
 `grade()` is deterministic for a given `seed`, so batches and video frames share the same paper texture.
@@ -135,3 +135,79 @@ proof_sheet(src).save("proof-sheet.png")
 ## License
 
 MIT © proofgauge
+
+## Protecting inputs and replacing exports
+
+Choose a separate output for `apply` and `sheet`. The CLI rejects the input
+file itself, a hard link to it and other paths to the same file. This includes
+the default `proof-sheet.png`. An existing, unrelated regular file can still be
+updated. Symlink and directory destinations are rejected.
+
+For clips and GIFs, use an H.264 container (`.mp4`, `.mov`, `.m4v`, `.mkv`,
+`.avi`) or `.gif`. WebM input is supported. A clip with a PNG or JPEG
+destination returns exit code 2 before decoding, even with `--max-frames 1`.
+The frame limit controls the length of a video export.
+
+Try the check in a temporary directory. The first command creates a clip
+from the demo page. The second conversion should stop without creating
+`frame.png`.
+
+```sh
+work=$(mktemp -d)
+papergrade apply --width 300 --max-frames 1 -o "$work/clip.mp4"
+papergrade apply "$work/clip.mp4" --max-frames 1 -o "$work/frame.png"
+```
+
+To save one frame as a still, decode it explicitly in Python.
+
+```python
+from contextlib import closing
+
+from papergrade import grade
+from papergrade.media import read_frames, save_image
+
+_, frames = read_frames("clip.mp4", max_frames=1)
+with closing(frames):
+    first = next(frames, None)
+    if first is None:
+        raise ValueError("No video frames")
+    save_image(grade(first), "first.png")
+```
+
+`save_image` and `VideoWriter` protect known inputs from Pillow images with
+filenames, `load_image` and `read_frames`. The source paths stay in memory
+through `grade`, `jitter_frame` and `proof_sheet`. For unnamed streams or after
+external edits such as cropping, pass paths explicitly with
+`inputs=("original.png", "overlay.png")`. Pillow's own `Image.save` bypasses
+these checks.
+
+Allow enough disk space for a temporary copy beside the destination. Each
+file is replaced after a successful, nonempty write. There is no lock on
+other processes, so avoid moving or editing inputs and outputs during a run.
+This checks write completion only. Reopen important deliveries to confirm
+their content.
+
+Run these checks from the repository root with the development dependencies,
+FFmpeg and ffprobe installed.
+
+```sh
+python -m pytest -q tests/test_input_protection.py tests/test_output_commit.py tests/test_video_writer.py
+```
+
+## Safe video output
+
+Use `with VideoWriter(path, width, height, fps) as writer:` and call `writer.write(frame)` inside the block. Only a successful block with at least one frame replaces the destination. An error or interrupt stops FFmpeg and discards partial output. Explicit `close()` is also supported. Dimensions are cropped to the even output size. Smaller frames are rejected. The video reader processes the stored raster without applying rotation metadata. It raises an error on broken input.
+
+### Small screens
+
+The Studio adapts its controls and preview to narrow windows. Resizing the page leaves the export dimensions unchanged.
+
+To check the layout locally, start `papergrade studio` on the loopback address.
+With Node.js, Playwright and Chromium installed, run the command below in a
+second terminal. Set `STUDIO_URL` to the local URL printed by Studio.
+The test checks the actual page at eight widths from 320 to 1280 pixels.
+Playwright is only needed for this test.
+
+```sh
+node tests/check-studio.cjs "$STUDIO_URL"
+```
